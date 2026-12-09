@@ -7,7 +7,7 @@
 - **PHP class prefix:** `UNMAM_` (constants `UNMAM_*`). Older identifiers `mui_*` / `mui-*` and `aioms_*` still exist on purpose — see mines.
 - **GitHub:** https://github.com/sungraizfaryad/unattached-media-manager
 - **WP.org:** https://wordpress.org/plugins/unattached-media-manager/
-- **Current release:** 1.3.3 (shipped 2026-11-22, SVN r3816797). 1.4.0 (theme and plugin file scanning) is on `feature/1.4.0-file-scanning`: built and tested on FLP, not merged, not deployed.
+- **Current release:** 1.4.0 (shipped 2026-11-23, SVN r3818095). 1.4.1 (settings after uninstall, Where Used panel, uninstall cleanup, multisite network activation) is on `fix/1.4.1`, tested on FLP and throwaway networks.
 
 WordPress only marks media as "attached" when it was uploaded through the post editor. Anything added via ACF, Gutenberg blocks, page builders, widgets, theme options, shortcodes, SEO plugins, WooCommerce, or custom tables shows as "Unattached", which makes the native Unattached filter unreliable. This plugin scans the whole site for where media is actually used, attaches used files to their parent posts so the native filter works again, and surfaces genuinely unused media for safe cleanup (trash, restore, delete, with full history and revert).
 
@@ -87,6 +87,22 @@ rsync -a --delete \
 - **`UNMAM_File_Scanner::can_see_details()`** is `activate_plugins`, or WP-CLI as user 0. Only those users get theme and plugin names and paths in Where Used, the usage AJAX response and Replace Media errors. Everyone else gets "Theme or plugin file". `ajax_get_usage()` itself needs `upload_files` plus `edit_post` on the attachment.
 - No edit or view link for a file row. Many hosts disable the file editor, and a link into live code invites a broken site.
 
+**Where Used panel (1.4.1)**
+
+- One renderer: `UNMAM_Media_Modal::add_usage_field()` through `attachment_fields_to_edit`. Core puts it in every media modal, the grid library's details and the attachment edit screen. Before 1.4.1 `media-modal.js` appended a second panel to the grid modal, so it showed twice. Don't add another.
+- `media-modal.js` only handles the panel's Mark as Safe buttons, with `unmamMediaModal.nonce` (`unmam_media_modal_nonce`). The old handler lived in `admin.js`, sent the admin nonce and got a 403 on every click. It loads through `admin_enqueue_scripts` (attachment edit screen, which never calls `wp_enqueue_media()`) and the `wp_enqueue_media` action (everything else).
+- `class-unmam-media-modal.php` is loaded on every request, not only in admin, because front-end page builders open the media modal too.
+- Core's `AttachmentCompat` view caches the panel HTML on the model, so after a toggle the script refetches the model or a reopened modal shows the old state.
+- The panel needs `edit_post` on the attachment, the same as `ajax_get_usage()`.
+
+**Multisite (1.4.1)**
+
+- Network activation runs `unmam_activate_plugin()` on one site only. Every other site gets its tables and hourly event from `unmam_maybe_setup_site()` on `plugins_loaded`, keyed on a missing `unmam_db_version` (tables) and a missing `unmam_background_scan` event. It does nothing unless we're in `active_sitewide_plugins`, so single sites and per-site activation are untouched. Never loop every site at activation: a big network times out.
+- Lazy setup writes no `unmam_settings`; `get_setting()` reads the defaults, the same as a fresh site.
+- Network deactivation clears our events on every site except one that also has us in its own `active_plugins`. Skipped past `wp_is_large_network()`; uninstall clears them.
+- `unmam_drop_site_tables()` on `wpmu_drop_tables` drops our three tables when a subsite is deleted. Build names with `get_blog_prefix()`: `UNMAM_History` caches its table name with the first prefix it saw, so never call `create_tables()` in a `switch_to_blog()` loop.
+- `get_sites()` defaults to 100. Pass `'number' => 0` anywhere every site matters.
+
 **Replace Media**
 
 - Anything saved through `wp_insert_post()`, `update_post_meta()` or `update_term_meta()` must be `wp_slash()`ed. They unslash their input, and without it every backslash in content and JSON meta was lost before 1.3.3.
@@ -112,7 +128,7 @@ rsync -a --delete \
 **Non-post reference sources**
 
 - `custom_table` rows, and any future `term` or file rows, are **never auto-attached**. A table row, a term and a file are not posts.
-- **Five places assume a reference's source is a post**: `class-unmam-media-modal.php` twice, the REST controller, the WP-CLI `usage` command, and `assets/js/media-modal.js`. 1.2.0 guarded all five on `source_type`, so they no longer render a wrong post title, but each still needs a real branch to display anything useful for a new source type.
+- **Four places assume a reference's source is a post**: `class-unmam-media-modal.php` twice, the REST controller and the WP-CLI `usage` command. 1.2.0 guarded them on `source_type`, so they no longer render a wrong post title, but each still needs a real branch to display anything useful for a new source type.
 - **`UNMAM_Attachment_Manager::replace_single_reference()` branches on `context_type` only** and then calls `get_post_meta()` / `update_post_meta()` on `source_id`. Any new source type needs a branch or an explicit bail there, or Replace Media reads and writes the wrong table silently.
 - **Cleanup must be scoped by source type *and* context type.** The WooCommerce parser writes category thumbnails as `term` rows during the options step, so a bare `source_type = 'term'` delete would wipe them. Use `UNMAM_Database::delete_references_by_source_and_context()`.
 
@@ -121,6 +137,7 @@ rsync -a --delete \
 - **`UNMAM_VERSION` drifts.** Bump the header `Version:`, readme `Stable tag:` and the `UNMAM_VERSION` constant together.
 - **Custom-table scanning is SQL-identifier sensitive.** Identifiers cannot be bound with `prepare()`, so `UNMAM_Custom_Table_Parser` validates every one against the live schema (SHOW TABLES whitelist, prefix guard, character filter, text columns only) before interpolation. Never relax that.
 - **`uninstall.php` intentionally does NOT revert `post_parent` changes.** By design. It also needs any new option name added to its cleanup list.
+- **The plugin is still loaded after `uninstall.php` runs** when WP-CLI uninstalls it in one step (`plugin uninstall --deactivate`, or with other plugins in the same command). Any hook that writes then leaves a record behind. `get_setting()` never creates `unmam_settings`; `uninstall.php` defines `UNMAM_UNINSTALLED` and `mark_changed()` checks it. One-off cron events carry an id, so uninstall clears them with `wp_unschedule_hook()`.
 - **deploy.sh prints a harmless `svn: E125001 ... tags/<ver>/trunk does not exist`.** The tag is already created by then. Verify with `svn ls .../tags/`.
 - **WordPress trash is not a file operation.** Trashing changes `post_status` only; the file stays on disk and images keep rendering. Core also empties the trash on a schedule after `EMPTY_TRASH_DAYS`, which does delete the files. With that constant at 0 the trash is disabled entirely and `wp_trash_post()` falls through to a force delete, which is why `trash_attachment()` refuses in that case.
 

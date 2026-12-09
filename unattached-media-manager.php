@@ -4,7 +4,7 @@
  * Plugin Name: Unattached Media Manager
  * Plugin URI: https://wordpress.org/plugins/unattached-media-manager/
  * Description: Fix the WordPress Unattached media filter. Automatically attach used media files to their posts so you can safely clean up your library.
- * Version: 1.4.0
+ * Version: 1.4.1
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * Author: Sungraiz Faryad
@@ -125,32 +125,21 @@ function unmam_get_scannable_taxonomy_candidates()
 }
 
 // Plugin constants
-define('UNMAM_VERSION', '1.4.0');
+define('UNMAM_VERSION', '1.4.1');
 define('UNMAM_PLUGIN_FILE', __FILE__);
 define('UNMAM_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('UNMAM_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('UNMAM_PLUGIN_BASENAME', plugin_basename(__FILE__));
 
 // Register activation hook early (before class instantiation)
-register_activation_hook(__FILE__, 'unmam_activate_plugin');
-register_deactivation_hook(__FILE__, 'unmam_deactivate_plugin');
-
 /**
- * Plugin activation callback
+ * Settings a fresh install starts with. Missing keys in a stored record fall back to these.
+ *
+ * @return array
  */
-function unmam_activate_plugin()
+function unmam_default_settings()
 {
-    require_once UNMAM_PLUGIN_DIR . 'includes/class-unmam-history.php';
-    require_once UNMAM_PLUGIN_DIR . 'includes/class-unmam-database.php';
-    UNMAM_Database::create_tables();
-
-    // Schedule background scan
-    if (! wp_next_scheduled('unmam_background_scan')) {
-        wp_schedule_event(time(), 'hourly', 'unmam_background_scan');
-    }
-
-    // Set default options
-    add_option('unmam_settings', array(
+    return array(
         'batch_size'           => 50,
         'auto_attach'          => false, // Disabled by default - use manual "Attach All" button instead
         'scan_post_content'    => true,
@@ -165,7 +154,40 @@ function unmam_activate_plugin()
         'scan_files'           => true,
         'resource_mode'        => 'auto', // auto, low, high
         'processing_mode'      => null,   // null = not set (show first-time popup), 'frontend' or 'background'
-    ));
+    );
+}
+
+register_activation_hook(__FILE__, 'unmam_activate_plugin');
+register_deactivation_hook(__FILE__, 'unmam_deactivate_plugin');
+add_action('plugins_loaded', 'unmam_maybe_setup_site');
+add_filter('wpmu_drop_tables', 'unmam_drop_site_tables', 10, 2);
+
+/**
+ * Plugin activation callback
+ *
+ * Network activation runs this on one site only. The others set themselves up on
+ * their first request, in unmam_maybe_setup_site().
+ */
+function unmam_activate_plugin()
+{
+    require_once UNMAM_PLUGIN_DIR . 'includes/class-unmam-history.php';
+    require_once UNMAM_PLUGIN_DIR . 'includes/class-unmam-database.php';
+    UNMAM_Database::create_tables();
+
+    // Schedule background scan
+    if (! wp_next_scheduled('unmam_background_scan')) {
+        wp_schedule_event(time(), 'hourly', 'unmam_background_scan');
+    }
+
+    // Set default options. A record can already be here without the scan switches (an
+    // uninstall that raced a request used to leave one), so fill gaps rather than skip it.
+    $defaults = unmam_default_settings();
+    $current  = get_option('unmam_settings');
+    if (! is_array($current)) {
+        update_option('unmam_settings', $defaults);
+    } elseif (array_diff_key($defaults, $current)) {
+        update_option('unmam_settings', array_merge($defaults, $current));
+    }
 
     // Migrate old settings if they exist (from previous plugin versions)
     $old_settings = get_option('aioms_settings');
@@ -184,9 +206,77 @@ function unmam_activate_plugin()
 }
 
 /**
- * Plugin deactivation callback
+ * Network-active: give this site its tables and hourly event if it has never had them.
+ *
+ * Done here rather than by looping every site at activation, which can time out on a
+ * big network. No settings record is written; get_setting() falls back to the defaults.
  */
-function unmam_deactivate_plugin()
+function unmam_maybe_setup_site()
+{
+    if (! is_multisite()) {
+        return;
+    }
+
+    $network = (array) get_site_option('active_sitewide_plugins', array());
+    if (! isset($network[UNMAM_PLUGIN_BASENAME])) {
+        return;
+    }
+
+    if (false === get_option('unmam_db_version')) {
+        UNMAM_Database::create_tables();
+    }
+
+    // Also missing after a network deactivate and reactivate.
+    if (! wp_next_scheduled('unmam_background_scan')) {
+        wp_schedule_event(time(), 'hourly', 'unmam_background_scan');
+    }
+}
+
+/**
+ * Deleting a subsite only drops the tables core knows about.
+ *
+ * @param string[] $tables  Tables core is about to drop.
+ * @param int      $site_id Site being deleted.
+ * @return string[]
+ */
+function unmam_drop_site_tables($tables, $site_id)
+{
+    global $wpdb;
+
+    $prefix = $wpdb->get_blog_prefix($site_id);
+    $tables = (array) $tables;
+    foreach (array('unmam_media_references', 'unmam_scan_progress', 'unmam_attachment_history') as $name) {
+        $tables[] = $prefix . $name;
+    }
+
+    return $tables;
+}
+
+/**
+ * Plugin deactivation callback
+ *
+ * @param bool $network_wide Deactivated for the whole network.
+ */
+function unmam_deactivate_plugin($network_wide = false)
+{
+    // Past wp_is_large_network() the subsites keep their hourly event, which does
+    // nothing while we're inactive, until uninstall.php clears it.
+    if (! is_multisite() || ! $network_wide || wp_is_large_network()) {
+        unmam_clear_scheduled_events();
+        return;
+    }
+
+    foreach (get_sites(array('fields' => 'ids', 'number' => 0)) as $site_id) {
+        switch_to_blog($site_id);
+        // Leave a site alone that also has us activated on its own.
+        if (! in_array(UNMAM_PLUGIN_BASENAME, (array) get_option('active_plugins', array()), true)) {
+            unmam_clear_scheduled_events();
+        }
+        restore_current_blog();
+    }
+}
+
+function unmam_clear_scheduled_events()
 {
     wp_clear_scheduled_hook('unmam_background_scan');
     wp_clear_scheduled_hook('unmam_process_batch');
@@ -269,9 +359,10 @@ final class Unattached_Media_Manager
         // Admin
         if (is_admin()) {
             require_once UNMAM_PLUGIN_DIR . 'includes/admin/class-unmam-admin.php';
-            require_once UNMAM_PLUGIN_DIR . 'includes/admin/class-unmam-media-modal.php';
             require_once UNMAM_PLUGIN_DIR . 'includes/admin/class-unmam-bulk-actions.php';
         }
+        // Not admin-only: front-end page builders open the media modal too.
+        require_once UNMAM_PLUGIN_DIR . 'includes/admin/class-unmam-media-modal.php';
 
         // REST API
         require_once UNMAM_PLUGIN_DIR . 'includes/api/class-unmam-rest-controller.php';
@@ -315,7 +406,7 @@ final class Unattached_Media_Manager
 
         // Theme and plugin changes the file scan has not seen yet
         add_action('upgrader_process_complete', array($this, 'on_upgrade_complete'), 10, 2);
-        add_action('deleted_plugin', array('UNMAM_File_Scanner', 'mark_changed'));
+        add_action('deleted_plugin', array('UNMAM_File_Scanner', 'plugin_deleted'));
         add_action('deleted_theme', array('UNMAM_File_Scanner', 'mark_changed'));
 
         // ACF specific hooks
@@ -332,9 +423,9 @@ final class Unattached_Media_Manager
         // Initialize admin
         if (is_admin()) {
             UNMAM_Admin::instance();
-            UNMAM_Media_Modal::instance();
             UNMAM_Bulk_Actions::instance();
         }
+        UNMAM_Media_Modal::instance();
 
         // Initialize background processor (always, for cron support)
         UNMAM_Background_Processor::instance();
@@ -575,18 +666,21 @@ final class Unattached_Media_Manager
      */
     public static function get_setting($key = null)
     {
-        // Try new option first, fall back to legacy
-        $settings = get_option('unmam_settings');
-        if (! $settings) {
-            $settings = get_option('unmam_settings', array());
-        }
+        $stored = get_option('unmam_settings');
 
-        // Lazy migration: 1.0.8 introduced scan_post_types allow-list.
-        // Sites upgrading in place (no re-activation) need it populated on first read.
-        if (is_array($settings) && ! isset($settings['scan_post_types'])) {
-            $settings['scan_post_types'] = unmam_default_scan_post_types();
-            update_option('unmam_settings', $settings);
-        }
+        // Migrations below are written back only to a record that exists. With none (uninstall.php
+        // just deleted it while this request still has the plugin loaded, or activation never ran
+        // on this site) they stay in memory. Saving them used to leave a record with no scan
+        // switches, which the next activation kept and the scanner then read as all off.
+        $exists   = is_array($stored);
+        $stored   = $exists ? $stored : array();
+        $defaults = unmam_default_settings();
+        $dirty    = (bool) array_diff_key($defaults, $stored);
+
+        // A missing switch means its default, the way the settings screen already shows it.
+        // This also covers the 1.0.8 scan_post_types, 1.0.9 scan_custom_tables and 1.4.0
+        // scan_files upgrades; a saved false stays false.
+        $settings = array_merge($defaults, $stored);
 
         // Post types registered after this setting was first stored were silently never
         // scanned, because the stored list is a snapshot. Install any plugin that adds a
@@ -612,7 +706,7 @@ final class Unattached_Media_Manager
             if ($newly_seen || ! isset($settings['scan_post_types_known'])) {
                 $settings['scan_post_types']       = array_values(array_unique(array_merge($settings['scan_post_types'], $newly_seen)));
                 $settings['scan_post_types_known'] = array_values(array_unique(array_merge($known, $candidates)));
-                update_option('unmam_settings', $settings);
+                $dirty = true;
             }
         }
 
@@ -622,7 +716,7 @@ final class Unattached_Media_Manager
         // opts in.
         if (is_array($settings) && ! isset($settings['scan_taxonomies'])) {
             $settings['scan_taxonomies'] = unmam_get_scannable_taxonomy_candidates();
-            update_option('unmam_settings', $settings);
+            $dirty = true;
         }
 
         // Same reconciliation as scan_post_types above, for taxonomies registered
@@ -644,22 +738,11 @@ final class Unattached_Media_Manager
             if ($tax_newly_seen || ! isset($settings['scan_taxonomies_known'])) {
                 $settings['scan_taxonomies']       = array_values(array_unique(array_merge($settings['scan_taxonomies'], $tax_newly_seen)));
                 $settings['scan_taxonomies_known'] = array_values(array_unique(array_merge($tax_known, $tax_candidates)));
-                update_option('unmam_settings', $settings);
+                $dirty = true;
             }
         }
 
-        // Lazy migration: 1.0.9 introduced scan_custom_tables (opt-in, default empty).
-        // Defaulting to an empty array keeps the scan pipeline identical to 1.0.8
-        // until the admin explicitly adds a table/column on the Settings page.
-        if (is_array($settings) && ! isset($settings['scan_custom_tables'])) {
-            $settings['scan_custom_tables'] = array();
-            update_option('unmam_settings', $settings);
-        }
-
-        // Lazy migration: 1.4.0 introduced scan_files. A missing key means an upgrade, and the
-        // theme and plugin file scan is on for those. A saved false stays false.
-        if (is_array($settings) && ! isset($settings['scan_files'])) {
-            $settings['scan_files'] = true;
+        if ($dirty && $exists) {
             update_option('unmam_settings', $settings);
         }
 

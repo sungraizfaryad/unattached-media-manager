@@ -12,6 +12,13 @@ FLP (`~/Local Sites/flp/`) is the site used. It is a real site with ~510 attachm
 posts, Meta Box (bundled inside easy-real-estate) and Yoast active, which is far more useful
 than an empty install.
 
+Background scans barely move on FLP. Over https the loopback request fails on Local, so batches
+only run from the minute cron, one at a time (15 posts a batch in low mode). 1.3.3 is the same;
+it's the environment. Finish a scan from WP-CLI with `dev/flpwp.sh unmam scan --reset`.
+
+The admin is https only: WPS Hide Login 404s wp-admin over http. Log in with
+`https://flp.local/?localwp_auto_login=36`.
+
 **ACF is NOT installed on FLP**, despite what older notes said. The ACF code paths have to be
 tested by copying ACF Pro in from another Local site for the run:
 
@@ -26,9 +33,11 @@ dev/flpwp.sh plugin delete advanced-custom-fields-pro
 rm ~/Local\ Sites/flp/app/public/wp-content/mu-plugins/unmam-acf-harness.php
 ```
 
-ACF leaves four options behind (`acf_first_activated_version`, `acf_site_health` and two
-update transients). Delete them after removing the plugin. Registering the field groups locally
-means there is nothing in `wp_posts` to clean up.
+ACF leaves `acf_first_activated_version` and `acf_site_health` behind, sometimes two update
+transients too. Check with `option_name LIKE '%acf%'` and delete what's there after removing the
+plugin. Registering the field groups locally means there is nothing in `wp_posts` to clean up.
+The fixture needs `unmam-test-harness.php` and `seed.php` first (it uses the fixture term), and
+`teardown.php` removes its images too.
 
 `acf-seed.php` covers every media-bearing field type plus two URL cases that must not regress:
 a link to an external file sharing a basename with one of ours (must not be credited through
@@ -36,6 +45,25 @@ the ACF path) and one of our files served from a CDN host (must still resolve).
 
 **Never touch its real media.** Create throwaway attachments with a recognisable prefix and
 delete them afterwards.
+
+## Multisite
+
+There is no multisite Local site. Build a throwaway one: copy FLP's core files (not
+`wp-content`) into a scratch folder, `wp config create` against a new database on FLP's MySQL
+socket (never FLP's own `local` database), then `wp core multisite-install` and `wp site create`.
+FLP must be running for its MySQL. Drop the database afterwards.
+
+- `core multisite-install` strips underscores from subsite domains but not from the main one, so
+  use the exact URLs from `wp_blogs` for `--url`.
+- Subsites set themselves up on their first request (CLAUDE.md "Multisite"). Any `--url` command
+  counts; `xargs -P` over `wp site list --field=url` sets up a hundred in seconds.
+- `wp_insert_site()` in a loop inside one `wp eval` makes 100 sites in a few seconds;
+  `wp site create` one by one is far slower.
+- WP-CLI's `plugin uninstall --deactivate` on a network-active plugin leaves it in
+  `active_sitewide_plugins`. That's WP-CLI. Put the folder back and the plugin is network-active
+  again with no activation hook run, which is a handy test of the first-request setup.
+- Check per site: our three tables, `option_name LIKE '%unmam%'`, and the `cron` option for
+  `unmam_` hooks.
 
 ## WP-CLI
 

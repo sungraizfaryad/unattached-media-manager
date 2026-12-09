@@ -395,7 +395,24 @@ class UNMAM_File_Scanner {
      * Note that a theme or plugin changed, so the notice asks for a new scan.
      */
     public static function mark_changed(): void {
+        // uninstall.php already ran in this request, e.g. `wp plugin uninstall` given this plugin
+        // and then another one. Writing now would leave the option behind.
+        if ( defined( 'UNMAM_UNINSTALLED' ) ) {
+            return;
+        }
         update_option( 'unmam_files_changed_at', time(), false );
+    }
+
+    /**
+     * For deleted_plugin. Deleting this plugin itself is skipped.
+     *
+     * @param string $plugin_file Plugin file relative to the plugins folder.
+     */
+    public static function plugin_deleted( $plugin_file ): void {
+        if ( UNMAM_PLUGIN_BASENAME === $plugin_file ) {
+            return;
+        }
+        self::mark_changed();
     }
 
     /**

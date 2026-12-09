@@ -12,6 +12,9 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
     exit;
 }
 
+// The plugin's hooks are still loaded for the rest of this request. See UNMAM_File_Scanner::mark_changed().
+define( 'UNMAM_UNINSTALLED', true );
+
 /**
  * Clean up plugin data on uninstall
  *
@@ -53,6 +56,8 @@ $options = array(
     'unmam_file_scan_state',
     'unmam_files_scanned_at',
     'unmam_files_changed_at',
+    'unmam_process_lock',
+    'unmam_process_key',
     // Legacy options (for users upgrading from old version)
     'aioms_settings',
     'mui_settings',
@@ -82,6 +87,9 @@ wp_clear_scheduled_hook( 'unmam_process_job' );
 wp_clear_scheduled_hook( 'aioms_background_scan' );
 wp_clear_scheduled_hook( 'mui_process_batch' );
 wp_clear_scheduled_hook( 'mui_process_job' );
+// One-off reindex events carry a post or term id as their argument, so clear them by hook.
+wp_unschedule_hook( 'unmam_index_single_post' );
+wp_unschedule_hook( 'unmam_index_single_term' );
 
 // Remove any post meta created by the plugin (both new and legacy prefixes)
 $wpdb->query(
@@ -93,7 +101,8 @@ $wpdb->query(
 
 // For multisite, clean up each site
 if ( is_multisite() ) {
-    $sites = get_sites( array( 'fields' => 'ids' ) );
+    // get_sites() stops at 100 unless told otherwise.
+    $sites = get_sites( array( 'fields' => 'ids', 'number' => 0 ) );
 
     foreach ( $sites as $site_id ) {
         switch_to_blog( $site_id );
@@ -130,6 +139,8 @@ if ( is_multisite() ) {
         wp_clear_scheduled_hook( 'aioms_background_scan' );
         wp_clear_scheduled_hook( 'mui_process_batch' );
         wp_clear_scheduled_hook( 'mui_process_job' );
+        wp_unschedule_hook( 'unmam_index_single_post' );
+        wp_unschedule_hook( 'unmam_index_single_term' );
 
         // Remove post meta for this site
         $wpdb->query(

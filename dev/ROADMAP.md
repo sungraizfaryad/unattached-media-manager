@@ -54,7 +54,66 @@ Spec: `dev/specs/2026-11-22-design-content-scanning-design.md`.
 
 ---
 
-## 1.4.1: fixes from the 2026-12-09 post-release test (PLANNED)
+## 1.4.1: fixes from the 2026-12-09 post-release test, plus multisite (BUILT AND TESTED, NOT RELEASED)
+
+On branch `fix/1.4.1`. Every item below is fixed except the loopback one, which is a TESTING.md
+note. Tested on FLP 2026-12-09: the whole fixture suite at failures 0 (base check 7 of 7, unused
+152), a one-step `uninstall --deactivate` leaves nothing, the exact 1.4.0 leftover record heals on
+activation (17 keys, switches on, 358/152/784), a partial record heals on read, a deleted record
+stays deleted through page loads and cron, two reads write nothing, our own delete doesn't set
+`unmam_files_changed_at` while another plugin's still does, a missing files row reads Completed
+when idle and Running while a background scan runs. Headless walk: card 152 = Unused tab 152,
+INDEX UP TO DATE after a CLI scan, no page errors on list-mode library, post edit or attachment
+edit, grid modal still shows Where Used. Error log clean. Plugin Check identical to 1.4.0.
+
+Second round, at Sungraiz's request: fixed, then everything above retested plus updates from
+1.4.0 and a real 1.3.3, a fresh zip install, every uninstall path, roles, and the popup in the grid,
+post editor, attachment screen, Customizer, Site Editor and a front-end builder.
+
+- Where Used showed twice in the grid modal, and the server panel's Mark as Safe never worked:
+  `admin.js` sent the admin nonce (403) and nothing loaded a handler on post screens. One
+  renderer now; `media-modal.js` only wires the buttons. See CLAUDE.md "Where Used panel".
+- `wp plugin uninstall` given UNMAM and then another plugin left `unmam_files_changed_at`.
+  uninstall.php now also drops `unmam_process_lock`, `unmam_process_key` and the one-off index
+  events.
+- `wp unmam status` said Running for a stopped or never-started scan. The CLI now prints
+  Completed, Running, Paused, Not finished or Not started. Display only: the REST and JSON
+  `overall.status` is still `completed` / `running`. A stop clears the progress rows, so a
+  stopped scan reads Not started; an interrupted CLI scan reads Not finished.
+
+Third round, same day: ACF Pro copied in, `acf-seed.php` 0 failures of 15, and the same rows
+after a full batch scan (13 `term_acf`, 1 post `acf`), `check.php` 7 of 7, unused 152. With
+`unmam_settings` deleted, ACF fields were still read and the record was not recreated. Multisite
+on a throwaway network in its own database: a subsite with no record reads 17 default keys and
+writes nothing, a per-site activated subsite scans (1 used, 1 unused), settings saved on one site
+leave the others alone, and uninstall cleared tables, options, transients, one-off events and
+`_mui_marked_safe` on every site, both after deactivating and in one step while network-active.
+Plugin Check identical to 1.4.0 again.
+
+That test found network activation only set up the main site: `unmam_activate_plugin()` runs
+once, so subsites had no tables and every query there failed. Same in every release. Sungraiz
+chose to fix it in 1.4.1. Each site now sets itself up on its first request; see CLAUDE.md
+"Multisite". Also: deleting a subsite drops our tables (`wpmu_drop_tables`), network
+deactivation clears our events on every site, and `uninstall.php` passes `'number' => 0` so it
+reaches past 100 sites. Readme FAQ now says multisite works per site.
+
+Tested on throwaway installs in their own databases: network activation sets up only the main
+site, the first request to a subsite sets it up (tables, hourly event, no settings record, no
+errors) and its scan works (1 used, 1 unused, nothing on the main site), settings stay per site,
+a site created after activation sets up on first use, deleting a set-up subsite leaves no tables,
+network deactivation clears the hourly event everywhere except a site with its own activation,
+reactivation brings the event back without rebuilding tables, and a one-step uninstall while
+network-active leaves nothing. With 105 sites: all 105 set up on first use, network deactivation
+left no hourly event, uninstall left nothing on any site. Single site: activate, scan,
+deactivate, reactivate and uninstall behave as before. On FLP: status Completed, front page and
+wp-cron 200, nothing new in the error log, Plugin Check identical to 1.4.0.
+
+Left for later:
+
+- Plugin Check flags `outdated_tested_upto_header`: readme says 7.1, WordPress 7.2 is out. 1.4.0
+  gets the same error. FLP is still on 7.1.
+- Network deactivation doesn't clear one-off `unmam_index_single_*` events, same as on a single
+  site. They fire once with no handler; uninstall clears them.
 
 Found by updating a real 1.3.3 install on FLP to the live 1.4.0 from the Plugins screen, then
 walking the admin in a headless browser. The update itself was clean: settings, trash and old
@@ -118,10 +177,15 @@ the usage lookup and on every media action (Replace Media is administrators only
   batch endpoint takes no lock while the minute cron keeps running, so a late duplicate batch
   after the last one finished rewinds the step and re-reads from the start. Their first batch is
   cheap to redo, so it was left. The fix is the one the files step uses: rewind in `full_scan()`.
-- `uninstall.php` does not delete `unmam_process_lock` or `unmam_process_key`. Both are real
-  options the background processor creates.
-- `uninstall.php` reads `get_sites()` with its default limit, so a network over 100 sites is only
-  cleaned for the first 100. Page through it.
+- The generic options scan credits any option whose whole value is a number that happens to be
+  an attachment ID, on any option name. On a fresh single site core's `thread_comments_depth`
+  (5) marked attachment 5 as used. Over-reporting, the safe direction, and it only bites low IDs.
+  Same accepted trade-off as the meta parser's bare-number rule; a fix would gate it to known
+  option names.
+- `uninstall.php` deletes postmeta with `LIKE '_mui_%'` and `'_unmam_%'` unescaped, and `_` is a
+  wildcard, so a third-party key like `xmuiy...` would go too. Use `$wpdb->esc_like()`.
+- Multisite: `UNMAM_History` caches its table name statically, so code that runs our scanner
+  inside another plugin's `switch_to_blog()` writes history to the wrong site's table.
 - The media grid's Where Used panel shows source post titles without an `edit_post` check on each
   source post. 1.4.0 checks the attachment, not the posts it is used in.
 - The admin page heading still reads "All-in-One Media Solution", the plugin's original name.

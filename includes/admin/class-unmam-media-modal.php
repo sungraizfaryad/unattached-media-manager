@@ -50,8 +50,10 @@ class UNMAM_Media_Modal {
         add_action( 'wp_ajax_unmam_mark_safe', array( $this, 'ajax_mark_safe' ) );
         add_action( 'wp_ajax_unmam_unmark_safe', array( $this, 'ajax_unmark_safe' ) );
 
-        // Enqueue scripts on media pages
+        // The panel's buttons. wp_enqueue_media covers every media modal (customizer, widgets,
+        // site editor, page builders); the attachment edit screen doesn't call it.
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_scripts' ) );
+        add_action( 'wp_enqueue_media', array( $this, 'enqueue_assets' ) );
 
         // Add column to media list
         add_filter( 'manage_media_columns', array( $this, 'add_usage_column' ) );
@@ -68,10 +70,33 @@ class UNMAM_Media_Modal {
             return;
         }
 
+        $this->enqueue_assets();
+    }
+
+    /**
+     * Script and styles for the Where Used panel. Safe to call more than once a request.
+     */
+    public function enqueue_assets() {
+        // Some front-end forms call wp_enqueue_media() for visitors too.
+        if ( ! current_user_can( 'upload_files' ) ) {
+            return;
+        }
+
+        wp_enqueue_style(
+            'unmam-media-modal',
+            UNMAM_PLUGIN_URL . 'assets/css/media-modal.css',
+            array(),
+            UNMAM_VERSION
+        );
+
+        if ( wp_script_is( 'unmam-media-modal', 'enqueued' ) ) {
+            return;
+        }
+
         wp_enqueue_script(
             'unmam-media-modal',
             UNMAM_PLUGIN_URL . 'assets/js/media-modal.js',
-            array( 'jquery', 'media-views' ),
+            array( 'jquery' ),
             UNMAM_VERSION,
             true
         );
@@ -80,18 +105,10 @@ class UNMAM_Media_Modal {
             'ajaxUrl' => admin_url( 'admin-ajax.php' ),
             'nonce'   => wp_create_nonce( 'unmam_media_modal_nonce' ),
             'strings' => array(
-                'whereUsed'    => __( 'Where Used', 'unattached-media-manager' ),
-                'loading'      => __( 'Loading...', 'unattached-media-manager' ),
-                'noReferences' => __( 'No references found', 'unattached-media-manager' ),
-                /* translators: %d: number of locations */
-                'usedIn'       => __( 'Used in %d location(s)', 'unattached-media-manager' ),
-                'markSafe'     => __( 'Mark as Safe', 'unattached-media-manager' ),
-                'unmarkSafe'   => __( 'Unmark as Safe', 'unattached-media-manager' ),
-                'markedSafe'   => __( 'Marked as Safe', 'unattached-media-manager' ),
-                'attachTo'     => __( 'Attach to Post', 'unattached-media-manager' ),
-                'detach'       => __( 'Detach', 'unattached-media-manager' ),
-                'edit'         => __( 'Edit', 'unattached-media-manager' ),
-                'view'         => __( 'View', 'unattached-media-manager' ),
+                'markSafe'   => __( 'Mark as Safe', 'unattached-media-manager' ),
+                'unmarkSafe' => __( 'Unmark as Safe', 'unattached-media-manager' ),
+                'markedSafe' => __( 'Marked Safe', 'unattached-media-manager' ),
+                'error'      => __( 'That did not work. Reload the page and try again.', 'unattached-media-manager' ),
             ),
         ) );
     }
@@ -104,6 +121,11 @@ class UNMAM_Media_Modal {
      * @return array
      */
     public function add_usage_field( $fields, $attachment ) {
+        // Same rule as the usage lookup. Modals list other people's media read-only.
+        if ( ! current_user_can( 'edit_post', $attachment->ID ) ) {
+            return $fields;
+        }
+
         $references    = UNMAM_Database::get_references_for_attachment( $attachment->ID, array( 'per_page' => 10 ) );
         $total_count   = UNMAM_Database::get_reference_count( $attachment->ID );
         $is_safe       = UNMAM_Attachment_Manager::instance()->is_marked_safe( $attachment->ID );

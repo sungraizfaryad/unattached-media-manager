@@ -1,0 +1,94 @@
+/* Where Used panel: media modals and the attachment edit screen */
+.mui-usage-panel {
+    padding: 10px 0;
+}
+
+.mui-usage-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.mui-usage-count {
+    font-weight: 500;
+}
+
+.mui-usage-found {
+    color: #00a32a;
+}
+
+.mui-usage-none {
+    color: #787c82;
+}
+
+.mui-safe-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    background: #d7f7dc;
+    color: #006b1a;
+    border-radius: 3px;
+    font-size: 11px;
+    text-transform: uppercase;
+}
+
+/* Reference list */
+.mui-reference-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.mui-reference-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-bottom: 1px solid #f0f0f1;
+}
+
+.mui-reference-item:last-child {
+    border-bottom: none;
+}
+
+.mui-ref-context {
+    display: inline-block;
+    padding: 2px 6px;
+    background: #f0f0f1;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #50575e;
+}
+
+.mui-ref-source {
+    flex: 1;
+    font-size: 13px;
+    color: #1d2327;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mui-ref-edit {
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.mui-view-all {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #f0f0f1;
+}
+
+.mui-usage-actions {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid #f0f0f1;
+}
+
+.mui-usage-error {
+    margin: 8px 0 0;
+    color: #d63638;
+}

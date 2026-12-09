@@ -616,7 +616,7 @@ class UNMAM_CLI_Commands {
 
         $overall = $status['overall'];
         WP_CLI::log( sprintf( 'Overall Progress: %s%%', $overall['percentage'] ) );
-        WP_CLI::log( sprintf( 'Status: %s', ucfirst( $overall['status'] ) ) );
+        WP_CLI::log( sprintf( 'Status: %s', $this->describe_status( $status ) ) );
         WP_CLI::log( '' );
 
         $types = UNMAM_Scanner::get_active_scan_types();
@@ -641,5 +641,36 @@ class UNMAM_CLI_Commands {
             WP_CLI::log( sprintf( 'Changed since the last scan: %s', $files['changed'] ? 'yes' : 'no' ) );
             WP_CLI::log( sprintf( 'Files not read: %d', $files['skipped']['total'] ) );
         }
+    }
+
+    /**
+     * The overall status is only ever completed or running, so a stopped or
+     * never-started scan read as Running. Display only; the REST value is unchanged.
+     *
+     * @param array $status From get_scan_status().
+     * @return string
+     */
+    private function describe_status( $status ) {
+        if ( 'completed' === $status['overall']['status'] ) {
+            return 'Completed';
+        }
+
+        $state = UNMAM_Background_Processor::instance()->get_scan_state();
+        if ( 'running' === $state['status'] ) {
+            return 'Running';
+        }
+        if ( 'paused' === $state['status'] ) {
+            return 'Paused';
+        }
+
+        // WP-CLI scans don't touch the background state, so one running in another
+        // terminal lands here too. "Not finished" is true either way.
+        foreach ( UNMAM_Scanner::get_active_scan_types() as $type ) {
+            if ( ! empty( $status[ $type ] ) ) {
+                return 'Not finished';
+            }
+        }
+
+        return 'Not started';
     }
 }

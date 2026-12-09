@@ -422,17 +422,6 @@
                 self.attachAllUsed();
             });
 
-            // Mark/unmark safe
-            $(document).on('click', '.mui-mark-safe', function(e) {
-                e.preventDefault();
-                self.markSafe($(this));
-            });
-
-            $(document).on('click', '.mui-unmark-safe', function(e) {
-                e.preventDefault();
-                self.unmarkSafe($(this));
-            });
-
             // History tab: Single revert
             $(document).on('click', '.mui-revert-single', function(e) {
                 e.preventDefault();
@@ -1221,6 +1210,13 @@
                     break;
 
                 default: // idle
+                    // Idle after a WP-CLI scan still has a finished index.
+                    if (scanProgress.overall && scanProgress.overall.status === 'completed') {
+                        badgeHtml = '<span class="mui-status-badge mui-status-success">' + unmamAdmin.strings.indexUpToDate + '</span>';
+                        actionsHtml = '<button type="button" class="button button-primary" id="mui-start-scan">' + unmamAdmin.strings.startScan + '</button>';
+                        $scanInfo.text('');
+                        break;
+                    }
                     badgeHtml = '<span class="mui-status-badge mui-status-pending">' + unmamAdmin.strings.notIndexed + '</span>';
                     actionsHtml = '<button type="button" class="button button-primary" id="mui-start-scan">' + unmamAdmin.strings.startScan + '</button>';
                     $scanInfo.text('');
@@ -1621,64 +1617,6 @@
 
                 // Start job with frontend-driven processing (no page reload)
                 self.startJobWithLoop('attach', [], {}, '#mui-attach-all-used', originalText);
-            });
-        },
-
-        /**
-         * Mark as safe
-         */
-        markSafe: function($button) {
-            var attachmentId = $button.data('attachment-id');
-
-            $.ajax({
-                url: unmamAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'unmam_mark_safe',
-                    nonce: unmamAdmin.nonce,
-                    attachment_id: attachmentId
-                },
-                success: function(response) {
-                    if (response.success) {
-                        $button.text('Unmark as Safe')
-                               .removeClass('mui-mark-safe')
-                               .addClass('mui-unmark-safe');
-
-                        // Add safe badge
-                        $button.closest('.mui-usage-panel')
-                               .find('.mui-usage-summary')
-                               .append('<span class="mui-safe-badge">Marked Safe</span>');
-                    }
-                }
-            });
-        },
-
-        /**
-         * Unmark as safe
-         */
-        unmarkSafe: function($button) {
-            var attachmentId = $button.data('attachment-id');
-
-            $.ajax({
-                url: unmamAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'unmam_unmark_safe',
-                    nonce: unmamAdmin.nonce,
-                    attachment_id: attachmentId
-                },
-                success: function(response) {
-                    if (response.success) {
-                        $button.text('Mark as Safe')
-                               .removeClass('mui-unmark-safe')
-                               .addClass('mui-mark-safe');
-
-                        // Remove safe badge
-                        $button.closest('.mui-usage-panel')
-                               .find('.mui-safe-badge')
-                               .remove();
-                    }
-                }
             });
         },
 

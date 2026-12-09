@@ -423,7 +423,7 @@ class UNMAM_Admin {
                     <span class="mui-stat-label"><?php esc_html_e( 'In Use', 'unattached-media-manager' ); ?></span>
                 </div>
                 <div class="mui-stat-card mui-stat-warning">
-                    <span class="mui-stat-number"><?php echo esc_html( number_format( $statistics['unused_attachments'] ) ); ?></span>
+                    <span class="mui-stat-number"><?php echo esc_html( number_format( UNMAM_Database::get_unused_count() ) ); ?></span>
                     <span class="mui-stat-label"><?php esc_html_e( 'Potentially Unused', 'unattached-media-manager' ); ?></span>
                 </div>
                 <div class="mui-stat-card mui-stat-info" id="mui-used-unattached-card">
@@ -478,7 +478,12 @@ class UNMAM_Admin {
                 <?php endif; ?>
 
                 <div class="mui-scan-status" id="mui-scan-status">
-                    <?php if ( 'completed' === $bg_state['status'] ) : ?>
+                    <?php
+                    // A WP-CLI scan never touches the background state, so idle can still mean indexed.
+                    $indexed = 'completed' === $bg_state['status']
+                        || ( 'idle' === $bg_state['status'] && 'completed' === $scan_status['overall']['status'] );
+                    ?>
+                    <?php if ( $indexed ) : ?>
                         <span class="mui-status-badge mui-status-success">
                             <?php esc_html_e( 'Index Up to Date', 'unattached-media-manager' ); ?>
                         </span>

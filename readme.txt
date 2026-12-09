@@ -4,7 +4,7 @@ Tags: media library, unused media, media cleaner, cleanup, attachments
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -322,7 +322,7 @@ labelled Trash. Set EMPTY_TRASH_DAYS to a positive number to get them back.
 
 = Does this work with Multisite? =
 
-Currently, Unattached Media Manager works on individual sites. Network-wide scanning for Multisite is planned for a future release.
+Yes. Activate it on one site or for the whole network. Each site is scanned and managed on its own, with its own settings and results. There is no network-wide dashboard or scan.
 
 = My server has very limited resources. Will this work? =
 
@@ -353,6 +353,22 @@ Your parser should implement the `UNMAM_Parser_Interface`.
 8. **Attachment Settings** - Choose which content areas (Post Content, Featured Images, ACF Fields, Widgets, Theme Options) are actively scanned.
 
 == Changelog ==
+
+= 1.4.1 =
+**Fixes a reinstall that could skip most of the scan.**
+
+* **Fixed: after the plugin was deleted and installed again, a scan could skip post content, featured images, blocks, ACF fields, widgets and options, and list images in use as unused.** The Settings tab still showed those checks ticked. It happened when the plugin was deleted in one step from WP-CLI, or while a page was still loading. Any missing setting now counts as on, the way the Settings tab shows it, and activating the plugin fills in what's missing.
+* Deleting the plugin now removes everything it stored, including when WP-CLI uninstalls it together with other plugins.
+* **Fixed: on Multisite, network activation only set up the main site, and scans failed on every other site.** Each site now sets itself up the first time it's used.
+* Multisite: deleting a site removes the plugin's data for it, deleting the plugin cleans every site instead of the first 100, and network deactivation stops the hourly scan on every site.
+* Where Used showed up twice in the Media Library's image details. It shows once now.
+* Fixed: Mark as Safe in the Where Used box did nothing. It works in the Media Library, the post editor's media window, the image edit screen, the Customizer, the Site Editor and page builders.
+* Where Used only shows for images you're allowed to edit.
+* Fixed a script error on the list view of the Media Library and on post edit screens.
+* The scan status says "Index Up to Date" after a scan run from WP-CLI, instead of "Not Indexed".
+* After updating from 1.3.x, `wp unmam status` no longer says the scan is running.
+* `wp unmam status` said Running for a scan that was stopped or never started. It now says Paused, Not finished or Not started.
+* The Potentially Unused count on the dashboard now matches the Unused Media tab. It counted trashed and "safe" images.
 
 = 1.4.0 =
 **Finds images used in theme and plugin files.**
@@ -504,6 +520,9 @@ This release is mostly about the accuracy of the Unused list, in both directions
   * Sticky status bar for background operations
 
 == Upgrade Notice ==
+
+= 1.4.1 =
+If you ever deleted and reinstalled this plugin, run a full scan after updating: an earlier scan may have missed images in use.
 
 = 1.4.0 =
 Run a full scan after updating.

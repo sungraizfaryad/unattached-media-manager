@@ -1067,8 +1067,19 @@ class UNMAM_Scanner {
         // 'posts' and 'files' are weighted by their real item counts (posts, and
         // components for files); the other steps count as a single unit each (they
         // complete in one or a few batches).
+        // No files row and nothing scanning: the files step has never run, usually right after
+        // an update from 1.3.x. The files notice says so; don't hold the status at running.
+        // A running scan also has no files row until that step starts, hence the state check.
+        $bg_running = class_exists( 'UNMAM_Background_Processor' )
+            && 'running' === ( UNMAM_Background_Processor::instance()->get_scan_state()['status'] ?? '' );
+
         foreach ( $active_types as $type ) {
             $row = isset( $progress[ $type ] ) ? $progress[ $type ] : null;
+
+            if ( 'files' === $type && ! $row && ! $bg_running ) {
+                $step_count--;
+                continue;
+            }
 
             if ( 'posts' === $type || 'files' === $type ) {
                 if ( $row ) {
