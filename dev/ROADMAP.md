@@ -54,7 +54,7 @@ Spec: `dev/specs/2026-11-22-design-content-scanning-design.md`.
 
 ---
 
-## 1.4.1: fixes from the 2026-12-09 post-release test, plus multisite (BUILT AND TESTED, NOT RELEASED)
+## 1.4.1: fixes from the 2026-12-09 post-release test, plus multisite (SHIPPED 2026-12-09, SVN r3855185)
 
 On branch `fix/1.4.1`. Every item below is fixed except the loopback one, which is a TESTING.md
 note. Tested on FLP 2026-12-09: the whole fixture suite at failures 0 (base check 7 of 7, unused

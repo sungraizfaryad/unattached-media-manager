@@ -7,7 +7,7 @@
 - **PHP class prefix:** `UNMAM_` (constants `UNMAM_*`). Older identifiers `mui_*` / `mui-*` and `aioms_*` still exist on purpose — see mines.
 - **GitHub:** https://github.com/sungraizfaryad/unattached-media-manager
 - **WP.org:** https://wordpress.org/plugins/unattached-media-manager/
-- **Current release:** 1.4.0 (shipped 2026-11-23, SVN r3818095). 1.4.1 (settings after uninstall, Where Used panel, uninstall cleanup, multisite network activation) is on `fix/1.4.1`, tested on FLP and throwaway networks.
+- **Current release:** 1.4.1 (shipped 2026-12-09, SVN r3855185, tag r3855194): settings after uninstall, Where Used panel, uninstall cleanup, multisite network activation.
 
 WordPress only marks media as "attached" when it was uploaded through the post editor. Anything added via ACF, Gutenberg blocks, page builders, widgets, theme options, shortcodes, SEO plugins, WooCommerce, or custom tables shows as "Unattached", which makes the native Unattached filter unreliable. This plugin scans the whole site for where media is actually used, attaches used files to their parent posts so the native filter works again, and surfaces genuinely unused media for safe cleanup (trash, restore, delete, with full history and revert).
 
