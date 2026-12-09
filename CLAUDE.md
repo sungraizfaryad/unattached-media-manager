@@ -157,7 +157,7 @@ Core (`includes/`):
 
 Admin (`includes/admin/`): `class-unmam-admin.php` (5 tabs plus the settings save handler and the unscanned-post-types notice), `class-unmam-bulk-actions.php`, `class-unmam-media-modal.php`.
 
-API/CLI: `includes/api/class-unmam-rest-controller.php` (namespace `unmam/v1`, and its `/scan/batch` endpoint has its own hardcoded scan-type enum), `includes/cli/class-unmam-cli-commands.php` (`wp unmam ...`).
+API/CLI: `includes/api/class-unmam-rest-controller.php` (namespace `unmam/v1`; the `/scan/batch` `type` enum reads `get_active_scan_types()`), `includes/cli/class-unmam-cli-commands.php` (`wp unmam ...`).
 
 Parsers (`includes/parsers/`): content, block, acf, meta, options, widget, elementor, metabox, woocommerce, seo, custom-table.
 
@@ -173,13 +173,23 @@ Note `index_post()` skips anything that is not an instance of the interface, so 
 
 A parser may additionally define `parse_options()` for site-wide media, and `scan_options()` calls it on every parser that has one. That dispatch did not exist before 1.2.0, so the WooCommerce and SEO implementations were dead code for their whole life.
 
-## 5. Testing
+## 5. Testing and releasing
 
-No automated tests. See `dev/TESTING.md` for the harness, the WP-CLI wrapper, how to drive the admin UI with curl when Playwright is unavailable, and the checks worth repeating every release.
+No automated tests. `dev/TESTING.md` covers the FLP test site, the helper scripts (start/stop FLP, WP-CLI, database restore, throwaway single and multisite installs), the fixtures, driving the admin without a browser, and the checks worth repeating every release. `dev/RELEASE.md` is the release checklist, from version bump to SVN verification, with past SVN revisions.
 
-## 6. When in doubt
+## 6. Working with Sungraiz
 
-- `progress.md` — current state, decisions, next steps.
-- `dev/ROADMAP.md` — designed and reviewed scope for 1.3.0 and 1.4.0, plus the open forum threads.
-- Cloud memory: `~/.claude/projects/-Users-sungraizfaryad-Local-Sites-media-usage-inspector/memory/`, filter `project_unmam_*` / `reference_unmam_*`.
-- `wp-admin/` and `wp-includes/` are WordPress core. Never edit them, but do read them: several bugs here were only settled by reading core's own `post.php` and `functions.php`.
+- He approves every commit, push, tag, deploy and forum post. Approval for one release doesn't carry to the next, and anything new found during testing goes back to him before shipping.
+- Verify before any edit that changes what the scanner reports, matches or deletes. Check the claim against the code and real data, and watch for false positives as well as misses.
+- Test every use case before a release, not only the changed one. He asked for this explicitly for 1.4.1.
+- Don't rename the old `mui_` / `aioms_` identifiers for consistency (section 3). A real mismatch, like the 1.0.7 form field, is still a bug.
+- Ideas he already deferred (front-end code, file quarantine, closing the accepted over-reports) are listed in `dev/ROADMAP.md` "Designed and deferred". Raise them with him; don't build them.
+- Git identity for this repo is his personal one (`sungraizfaryad`). Check `git config user.name` and `user.email` before committing.
+- Forum: `dev/SUPPORT.md` holds the threads and drafted replies. Read and post with the `wporg-forum` skill; never post without his OK on the exact text. Some replies he posts himself.
+- Claude sessions for this plugin usually start in `~/Local Sites/media-usage-inspector/`, which is only the memory project's name. The code is here.
+
+## 7. When in doubt
+
+- Start here: this file, then `progress.md` (state and next steps), then `dev/ROADMAP.md` (what each release did and what's left, including the "Smaller things" list), then `dev/TESTING.md` and `dev/RELEASE.md` as needed.
+- `dev/specs/` and `dev/plans/` hold the designs and build plans for 1.3.0 terms, 1.3.2 trash search, 1.3.3 design content and 1.4.0 file scanning.
+- `wp-admin/` and `wp-includes/` are WordPress core. Never edit them, but do read them: several bugs here were only settled by reading core's own `post.php`, `functions.php` and `ms-site.php`.

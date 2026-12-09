@@ -165,6 +165,23 @@ the usage lookup and on every media action (Replace Media is administrators only
 
 ---
 
+## Designed and deferred: don't build without asking Sungraiz
+
+- **No front-end code, for now.** An admin-only front-end badge, a render-time usage observer
+  and server access-log parsing were all designed during 1.3.0 and deferred. The plugin has no
+  public-facing footprint, and adding one is a change in the kind of risk it carries for every
+  install. (Recorded in `progress.md` in Sept 2026; restored here 2026-12-09 after it dropped
+  out of the notes.)
+- **Gal's move-aside file quarantine** (SUPPORT.md, his Thread 3): deferred for the same reason,
+  plus the desync bugs Media Cleaner still has with its version of it. Finding orphan files on
+  disk ("Beyond the media library") depends on it, because deleting a file with no attachment is
+  permanent.
+- **Accepted over-reports**, both because the fix under-reports: the hostless filename fallback
+  in `url_to_attachment_id()`, and bare numeric meta values on any key name (CLAUDE.md,
+  "Reference extraction"). The options version of the second is in the list below.
+
+---
+
 ## Smaller things, good filler alongside a release
 
 - Four pre-existing `WordPress.DB.PreparedSQL.NotPrepared` Plugin Check errors, present since

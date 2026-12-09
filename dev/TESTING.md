@@ -6,11 +6,39 @@ rebuilt from scratch each time.
 
 `dev/` is listed in `.svnignore`, so nothing here ships to WordPress.org.
 
+## How to test a fix
+
+- Reproduce the bug on FLP before fixing it, with control cases that already pass, so a green
+  result proves the fix and not a broken test.
+- Check the other direction too: the fix must not invent references (empty product, off-site
+  URL, unrelated post type). See CLAUDE.md on over- versus under-reporting.
+- Snapshot rows, not counts, before installing or seeding anything (section below).
+- Put FLP back afterwards: restore the database if the test changed real data, sync `main`'s
+  build back, compare against the baseline, stop the site.
+- Before a release, test every use case Sungraiz could hit, not only the one that changed.
+  The checklist is "Things worth testing every release" plus `dev/RELEASE.md`.
+
+## Helper scripts
+
+All read their paths from `dev/flp-env.sh`.
+
+| Script | What it does |
+|---|---|
+| `dev/flp-site.sh start\|stop` | Starts or stops FLP through Local's GraphQL API. Leave FLP stopped when done. |
+| `dev/flpwp.sh` | WP-CLI on FLP (Local's PHP, the MySQL socket, 1024M). |
+| `dev/flp-mysql.sh` | Local's `mysql` client on FLP's server, credentials read at run time and never printed. |
+| `dev/scratch-wp.sh` | Throwaway single or multisite installs in their own database. See "Throwaway installs". |
+| `dev/plugin-check.php` | Lets Plugin Check run without activating it. See the last section. |
+
 ## Test site
 
 FLP (`~/Local Sites/flp/`) is the site used. It is a real site with ~510 attachments, ~8000
 posts, Meta Box (bundled inside easy-real-estate) and Yoast active, which is far more useful
-than an empty install.
+than an empty install. Its database is `local`.
+
+Baseline since 1.4.0 (2026-12-09): 510 attachments, 358 referenced, 152 unused, 784 references,
+nothing in trash. 1.3.3 on the same data: 270 / 240 / 554. `dev/fixture/check.php` reports the
+unused count; diff against this after a test.
 
 Background scans barely move on FLP. Over https the loopback request fails on Local, so batches
 only run from the minute cron, one at a time (15 posts a batch in low mode). 1.3.3 is the same;
@@ -18,6 +46,17 @@ it's the environment. Finish a scan from WP-CLI with `dev/flpwp.sh unmam scan --
 
 The admin is https only: WPS Hide Login 404s wp-admin over http. Log in with
 `https://flp.local/?localwp_auto_login=36`.
+
+**Browser.** The Playwright MCP server is not set up headless, and Sungraiz doesn't want a
+browser window jumping to the front. Ask before using it. For a hidden browser, write a node
+script that imports `~/.claude/tools/wporg-forum/node_modules/playwright-core/index.mjs`,
+launches `{ channel: 'chrome', headless: true }` and opens pages with
+`ignoreHTTPSErrors: true`, then visit the auto-login URL first. Or skip the browser entirely,
+see "Admin UI without a browser".
+
+**Error log** is `~/Local Sites/flp/logs/php/error.log`. Note its size before a test and read
+only what was added. The RealHomes theme logs `wp_realhomes_saved_searches ... can't have a
+default value` on most admin loads; that's the theme, not us.
 
 **ACF is NOT installed on FLP**, despite what older notes said. The ACF code paths have to be
 tested by copying ACF Pro in from another Local site for the run:
@@ -33,11 +72,14 @@ dev/flpwp.sh plugin delete advanced-custom-fields-pro
 rm ~/Local\ Sites/flp/app/public/wp-content/mu-plugins/unmam-acf-harness.php
 ```
 
+If kka is gone, find another copy with
+`ls -d ~/Local\ Sites/*/app/public/wp-content/plugins/advanced-custom-fields-pro`.
+Run `dev/fixture/unmam-test-harness.php` and `seed.php` first, as in "The fixture" below.
+
 ACF leaves `acf_first_activated_version` and `acf_site_health` behind, sometimes two update
 transients too. Check with `option_name LIKE '%acf%'` and delete what's there after removing the
 plugin. Registering the field groups locally means there is nothing in `wp_posts` to clean up.
-The fixture needs `unmam-test-harness.php` and `seed.php` first (it uses the fixture term), and
-`teardown.php` removes its images too.
+`teardown.php` removes the ACF test images too.
 
 `acf-seed.php` covers every media-bearing field type plus two URL cases that must not regress:
 a link to an external file sharing a basename with one of ours (must not be credited through
@@ -46,29 +88,42 @@ the ACF path) and one of our files served from a CDN host (must still resolve).
 **Never touch its real media.** Create throwaway attachments with a recognisable prefix and
 delete them afterwards.
 
-## Multisite
+## Throwaway installs (multisite, clean single site)
 
-There is no multisite Local site. Build a throwaway one: copy FLP's core files (not
-`wp-content`) into a scratch folder, `wp config create` against a new database on FLP's MySQL
-socket (never FLP's own `local` database), then `wp core multisite-install` and `wp site create`.
-FLP must be running for its MySQL. Drop the database afterwards.
+There is no multisite Local site, and FLP is never a clean install. `dev/scratch-wp.sh` builds
+either in a scratch folder with its own database on FLP's MySQL server, using FLP's WordPress
+core and this repo's plugin. FLP must be running. Never use `local` as the database name; the
+script refuses.
 
-- `core multisite-install` strips underscores from subsite domains but not from the main one, so
-  use the exact URLs from `wp_blogs` for `--url`.
-- Subsites set themselves up on their first request (CLAUDE.md "Multisite"). Any `--url` command
-  counts; `xargs -P` over `wp site list --field=url` sets up a hundred in seconds.
+```bash
+S=<session scratchpad>
+dev/scratch-wp.sh make "$S/ms" unmam_ms_test multisite      # prints the main URL
+dev/scratch-wp.sh wp "$S/ms" site create --slug=sub1 --email=x@example.invalid
+dev/scratch-wp.sh wp "$S/ms" plugin activate unattached-media-manager --network
+URL=http://scratch-unmam-ms-test.test/sub1/ dev/scratch-wp.sh wp "$S/ms" unmam status
+dev/scratch-wp.sh state unmam_ms_test     # per site: our tables, cron, options
+dev/scratch-wp.sh drop "$S/ms" unmam_ms_test
+```
+
+- Subsites set themselves up on their first request (CLAUDE.md "Multisite"). Any command with
+  the subsite's URL counts; `xargs -P 6` over `wp site list --field=url` sets up a hundred in
+  seconds.
 - `wp_insert_site()` in a loop inside one `wp eval` makes 100 sites in a few seconds;
-  `wp site create` one by one is far slower.
+  `wp site create` one by one is far slower. Over 100 sites is the test for anything that
+  calls `get_sites()`, which stops at 100 by default.
 - WP-CLI's `plugin uninstall --deactivate` on a network-active plugin leaves it in
   `active_sitewide_plugins`. That's WP-CLI. Put the folder back and the plugin is network-active
   again with no activation hook run, which is a handy test of the first-request setup.
-- Check per site: our three tables, `option_name LIKE '%unmam%'`, and the `cron` option for
-  `unmam_` hooks.
+- Plant leftovers before an uninstall test: one-off `unmam_index_single_post` /
+  `_term` events, `unmam_process_lock`, `unmam_process_key`, `unmam_files_changed_at`, a
+  `unmam_` transient and a `_mui_marked_safe` meta, on more than one site.
+- The admin class only loads in admin requests. To drive `save_settings()` from WP-CLI,
+  `require_once` the admin class file, set `$_POST`, and call it through `ReflectionMethod`.
 
 ## WP-CLI
 
 `dev/flpwp.sh` wraps wp-cli with the Local MySQL socket and a raised memory limit. The run
-id in it is site-specific and will change if the site is recreated:
+id lives in `dev/flp-env.sh`; it changes if the site is recreated in Local. Find the new one:
 
 ```bash
 RUN="$HOME/Library/Application Support/Local/run"
@@ -76,6 +131,25 @@ for d in "$RUN"/*/; do grep -rqs "flp" "$d/conf" 2>/dev/null && echo "$d"; done
 ```
 
 512M is not enough once WooCommerce is installed; the wrapper uses 1024M.
+
+zsh doesn't split `$var` into words. Use `${=var}` when a variable holds several arguments.
+
+## Backing up and restoring FLP's database
+
+Back up before any test that changes real data (an update test, WooCommerce, anything that
+deletes). Keep the dump in the session scratchpad, never in the repo.
+
+```bash
+PATH="$HOME/Library/Application Support/Local/lightning-services/mysql-8.4.0+2/bin/darwin-arm64/bin:$PATH" \
+  dev/flpwp.sh db export "$S/flp-before.sql" \
+  --socket="$HOME/Library/Application Support/Local/run/8-CWukao6/mysql/mysqld.sock"
+dev/flp-mysql.sh local < "$S/flp-before.sql"     # restore; wp db import fails on the socket
+```
+
+A dump only drops and recreates the tables it contains. After a restore, list tables that
+aren't in the dump (`grep -o '^CREATE TABLE \`[^\`]*\`'` on the dump against `SHOW TABLES`) and
+deal with any a plugin created during the test. Then sync `main`'s build back:
+`git archive main | tar -x -C <tmp>` and the rsync from CLAUDE.md with `<tmp>/` as the source.
 
 ## The fixture
 
@@ -269,4 +343,7 @@ dev/flpwp.sh plugin check unattached-media-manager --require=dev/plugin-check.ph
 Compare against the previous tag rather than reading the list cold: `git archive <tag>` into a
 temp dir, sync that, run the same command, and diff the counts per code. 1.3.1 and 1.3.2 both
 show 279 rows and the same four `PreparedSQL.NotPrepared` errors listed in `ROADMAP.md`. So
-does 1.3.3. 1.4.0 adds no new error or warning against 1.3.3.
+does 1.3.3. 1.4.0 adds no new error or warning against 1.3.3, and 1.4.1 matches 1.4.0 code for
+code (the CSV is 278 lines including the per-file headers). The csv output groups rows under
+`FILE:` lines, so count with
+`awk -F, 'NR>1 && $4 ~ /\./ || $4 ~ /_/ {print $3","$4}' | grep -v '^type,code' | sort | uniq -c`.

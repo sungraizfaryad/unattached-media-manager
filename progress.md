@@ -1,5 +1,5 @@
 _Last updated: 2026-12-09._
-_Mines and architecture in CLAUDE.md. Next release in `dev/ROADMAP.md`. Forum threads in `dev/SUPPORT.md`._
+_Mines, architecture and working rules in CLAUDE.md. Next release in `dev/ROADMAP.md`. Testing in `dev/TESTING.md`, releasing in `dev/RELEASE.md`, forum threads in `dev/SUPPORT.md`._
 
 ## Where things stand
 
@@ -11,6 +11,7 @@ _Mines and architecture in CLAUDE.md. Next release in `dev/ROADMAP.md`. Forum th
 - 2026-12-09: real 1.3.3 > 1.4.0 update test on FLP; findings became 1.4.1.
 - 1.4.1: settings merge defaults and are never created on read; activation fills gaps; one Where Used panel with working Mark as Safe; uninstall clears lock/key options and one-off jobs; `wp unmam status` says Paused / Not finished / Not started; network activation sets up each site on first request, subsite delete drops our tables, uninstall reaches past 100 sites.
 - 1.4.1 tested: FLP fixture suite, updates from 1.4.0 and 1.3.3, every uninstall path, roles, popups in six places, ACF fixture 0 of 15, throwaway networks up to 105 sites, single site, Plugin Check same as 1.4.0. FLP DB restored, 1.4.0 left on FLP, FLP stopped.
+- 2026-12-09: everything known about the plugin moved into this repo (Sungraiz asked). New `dev/RELEASE.md`, helper scripts `dev/flp-site.sh`, `dev/flp-mysql.sh`, `dev/scratch-wp.sh` (all tested), `dev/flp-env.sh` holds the paths. Cloud memory is now only a pointer here.
 
 ## Decisions
 
