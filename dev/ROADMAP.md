@@ -54,9 +54,43 @@ Spec: `dev/specs/2026-11-22-design-content-scanning-design.md`.
 
 ---
 
-## 1.4.0 — Filesystem scanning (BUILT, NOT SHIPPED)
+## 1.4.1: fixes from the 2026-12-09 post-release test (PLANNED)
 
-Built on `feature/1.4.0-file-scanning` and tested on FLP. Not merged, not deployed. The design
+Found by updating a real 1.3.3 install on FLP to the live 1.4.0 from the Plugins screen, then
+walking the admin in a headless browser. The update itself was clean: settings, trash and old
+results kept, 0 images joined the unused list, 88 left it, same numbers as before release.
+
+- **Half-written settings survive an uninstall. Fix this first.** `get_setting()` runs its lazy
+  migrations and saves even when `unmam_settings` doesn't exist, and every request reaches it
+  through `cron_schedules` > `UNMAM_Job_Queue::add_cron_interval()` > `get_resource_mode()`.
+  Once uninstall.php has deleted the option, any request that still has the plugin loaded
+  (WP-CLI `plugin uninstall --deactivate`, or a page load already in flight) writes back a record
+  with only the lazy keys. A later reinstall's `add_option()` is then a no-op. The scanner reads
+  its switches with `! empty()`, so post content, featured images, blocks, ACF, widgets and
+  options are all skipped, while the settings screen shows them ticked (`?? true`). On FLP that
+  listed 339 of 510 as unused instead of 152. 1.3.3 does the same. Fix: `get_setting()` merges
+  the defaults and never creates the option, the scanner uses the screen's defaults, and
+  activation merges defaults into a record that already exists. Dashboard deactivate-then-delete
+  is clean (two requests, plugin not loaded for the second).
+- `deleted_plugin` > `UNMAM_File_Scanner::mark_changed()` also fires when UNMAM itself is
+  deleted in the same request, leaving `unmam_files_changed_at` behind. Skip our own basename.
+- `media-modal.js` calls `.extend` on `wp.media.view.Attachment.Details.TwoColumn`, which only
+  exists in grid mode. Uncaught error on the list-mode Media Library and every post edit screen.
+  Pre-existing, needs a guard.
+- After the update, `wp unmam status` and the REST status say "Running" at 100% until the first
+  files step runs, because there is no `files` progress row yet. Cosmetic.
+- The status box says NOT INDEXED after a WP-CLI scan; CLI scans never touch the job state.
+  Pre-existing.
+- The dashboard card counts trashed media as unused (152) and the Unused tab doesn't (151).
+  Pre-existing.
+- On Local over https the loopback fails, so background mode crawls at one batch a minute
+  (15 posts in low mode). Same in 1.3.3. Environment, not code; note it in TESTING.md.
+
+---
+
+## 1.4.0 — Filesystem scanning (SHIPPED 2026-11-23, SVN r3818095)
+
+Built on `feature/1.4.0-file-scanning` and tested on FLP. The design
 that was built is `dev/specs/2026-11-22-file-scanning-design.md`, which supersedes the outline
 that used to sit here: a one-theme-or-plugin-at-a-time walk with a cursor instead of a stored
 manifest, so there are no sharded options to clean up. The plan is
